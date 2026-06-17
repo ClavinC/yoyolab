@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Genshin Trailers</title>
 
-    <!-- Icon Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+    <script src="/socket.io/socket.io.js"></script>
 
     <style>
         /* Font custom */
@@ -194,6 +195,11 @@
     </div>
 
     <script>
+        // ==========================================
+        // BAGIAN 2A: INISIALISASI KONEKSI SOCKET
+        // ==========================================
+        const socket = io();
+
         function loadBackground() {
             fetch('/trailers-background')
                 .then(function(res) {
@@ -293,6 +299,24 @@
                     alert('Gagal mengambil data trailers');
                 });
         }
+
+        // =======================================================
+        // BAGIAN 2B: MENANGKAP EMIT EVENT REFRESH OTOMATIS DARI BACKEND
+        // =======================================================
+        socket.on('new-trailer', function(data) {
+            console.log('Notifikasi:', data.message);
+            loadTrailers(); // Memperbarui daftar tanpa reload halaman penuh
+        });
+
+        socket.on('update-trailer', function(data) {
+            console.log('Notifikasi:', data.message);
+            loadTrailers();
+        });
+
+        socket.on('delete-trailer', function(data) {
+            console.log('Notifikasi:', data.message);
+            loadTrailers();
+        });
 
         loadBackground();
         loadTrailers();

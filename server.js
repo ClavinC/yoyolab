@@ -2,6 +2,8 @@ const express = require('express');
 const mysql = require('mysql2');
 const cors = require('cors');
 const path = require('path');
+const http = require('http');
+const { Server } = require('socket.io');
 
 const app = express();
 const PORT = 3000;
@@ -10,6 +12,9 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+/* =========================
+   DB CONNECTION
+========================= */
 const db = mysql.createConnection({
     host: 'localhost',
     user: 'root',
@@ -20,26 +25,43 @@ const db = mysql.createConnection({
 db.connect((err) => {
     if (err) {
         console.error('Database gagal connect:', err);
-    } else {
+    } else {    
         console.log('Database connected');
     }
 });
 
+/* =========================
+   SOCKET SETUP
+========================= */
+const server = http.createServer(app);
+
+const io = new Server(server, {
+    cors: {
+        origin: "*"
+    }
+});
+
+io.on('connection', (socket) => {
+    console.log('User connected:', socket.id);
+
+    socket.on('disconnect', () => {
+        console.log('User disconnected:', socket.id);
+    });
+});
+
+/* =========================
+   HOME
+========================= */
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
 /* =========================
-   CHARACTERS - FULL API
+   CHARACTERS (API ONLY)
 ========================= */
 app.get('/characters', async (req, res) => {
     try {
         const apiRes = await fetch('https://genshin.jmp.blue/characters/all');
-
-        if (!apiRes.ok) {
-            throw new Error(`API gagal: ${apiRes.status}`);
-        }
-
         const rawData = await apiRes.json();
         const apiCharacters = Array.isArray(rawData) ? rawData : Object.values(rawData);
 
@@ -55,11 +77,6 @@ app.get('/characters', async (req, res) => {
                 rarity: `${char.rarity}_star`,
                 weapon: char.weapon,
                 vision: char.vision,
-                nation: char.nation,
-                affiliation: char.affiliation,
-                birthday: char.birthday,
-                constellation: char.constellation,
-                description: char.description,
                 image: `https://genshin.jmp.blue/characters/${slug}/icon`
             };
         });
@@ -68,23 +85,18 @@ app.get('/characters', async (req, res) => {
             results,
             total_results: results.length
         });
-    } catch (error) {
-        console.error('Error route /characters:', error);
-        res.status(500).json({ error: 'Gagal mengambil data character' });
+
+    } catch (err) {
+        res.status(500).json({ error: 'Gagal ambil characters' });
     }
 });
 
 /* =========================
-   WEAPONS - FULL API
+   WEAPONS (API ONLY)
 ========================= */
 app.get('/weapons', async (req, res) => {
     try {
         const apiRes = await fetch('https://genshin.jmp.blue/weapons/all');
-
-        if (!apiRes.ok) {
-            throw new Error(`API gagal: ${apiRes.status}`);
-        }
-
         const rawData = await apiRes.json();
         const apiWeapons = Array.isArray(rawData) ? rawData : Object.values(rawData);
 
@@ -99,10 +111,6 @@ app.get('/weapons', async (req, res) => {
                 name: weapon.name,
                 rarity: `${weapon.rarity}_star`,
                 type: weapon.type,
-                baseAttack: weapon.baseAttack,
-                subStat: weapon.subStat || '-',
-                passiveName: weapon.passiveName || '-',
-                description: weapon.description || '-',
                 image: `https://genshin.jmp.blue/weapons/${slug}/icon`
             };
         });
@@ -111,136 +119,53 @@ app.get('/weapons', async (req, res) => {
             results,
             total_results: results.length
         });
-    } catch (error) {
-        console.error('Error route /weapons:', error);
-        res.status(500).json({ error: 'Gagal mengambil data weapon' });
+
+    } catch (err) {
+        res.status(500).json({ error: 'Gagal ambil weapons' });
     }
 });
 
 /* =========================
-   HOMEPAGE BACKGROUND
+   BACKGROUND (DB)
 ========================= */
 app.get('/homepage-background', (req, res) => {
     db.query(
         'SELECT * FROM homepage_backgrounds WHERE is_active = 1 LIMIT 1',
         (err, results) => {
-            if (err) {
-                console.error('Error ambil background homepage:', err);
-                return res.status(500).json({ error: 'Gagal mengambil background homepage' });
-            }
-
-            if (results.length === 0) {
-                return res.json({ image: '' });
-            }
-
-            res.json(results[0]);
+            if (err) return res.status(500).json({ error: err });
+            res.json(results[0] || { image: '' });
         }
     );
 });
 
-/* =========================
-   CHARACTER PAGE BACKGROUND
-========================= */
 app.get('/characters-background', (req, res) => {
     db.query(
         'SELECT * FROM character_page_background WHERE is_active = 1 LIMIT 1',
         (err, results) => {
-            if (err) {
-                console.error('Error ambil background characters:', err);
-                return res.status(500).json({ error: 'Gagal mengambil background characters' });
-            }
-
-            if (results.length === 0) {
-                return res.json({ image: '' });
-            }
-
-            res.json(results[0]);
+            if (err) return res.status(500).json({ error: err });
+            res.json(results[0] || { image: '' });
         }
     );
 });
 
-/* =========================
-   BANNERS PAGE BACKGROUND
-========================= */
 app.get('/banners-background', (req, res) => {
     db.query(
         'SELECT * FROM banner_page_background WHERE is_active = 1 LIMIT 1',
         (err, results) => {
-            if (err) {
-                console.error('Error ambil background banners:', err);
-                return res.status(500).json({ error: 'Gagal mengambil background banners' });
-            }
-
-            if (results.length === 0) {
-                return res.json({ image: '' });
-            }
-
-            res.json(results[0]);
+            if (err) return res.status(500).json({ error: err });
+            res.json(results[0] || { image: '' });
         }
     );
 });
 
 /* =========================
-   WEAPONS PAGE BACKGROUND
+   TRAILERS CRUD + SOCKET
 ========================= */
-app.get('/weapons-background', (req, res) => {
-    const sql = "SELECT image_url FROM weapon_background ORDER BY id DESC LIMIT 1";
 
-    db.query(sql, (err, results) => {
-        if (err) {
-            console.error('Error ambil background weapon:', err);
-            return res.status(500).json({
-                error: 'Gagal mengambil background weapon'
-            });
-        }
-
-        if (results.length === 0) {
-            return res.json({
-                image: ''
-            });
-        }
-
-        res.json({
-            image: results[0].image_url
-        });
-    });
-});
-
-/* =========================
-   TRAILERS PAGE BACKGROUND
-========================= */
-app.get('/trailers-background', (req, res) => {
-    const sql = "SELECT image_url FROM trailer_background ORDER BY id DESC LIMIT 1";
-
-    db.query(sql, (err, results) => {
-        if (err) {
-            console.error('Error ambil background trailer:', err);
-            return res.status(500).json({
-                error: 'Gagal mengambil background trailer'
-            });
-        }
-
-        if (results.length === 0) {
-            return res.json({
-                image: ''
-            });
-        }
-
-        res.json({
-            image: results[0].image_url
-        });
-    });
-});
-
-/* =========================
-   TRAILERS
-========================= */
+// GET
 app.get('/trailers', (req, res) => {
     db.query('SELECT * FROM trailers ORDER BY id ASC', (err, results) => {
-        if (err) {
-            console.error('Error ambil data trailers:', err);
-            return res.status(500).json({ error: 'Gagal mengambil data trailers' });
-        }
+        if (err) return res.status(500).json({ error: err });
 
         res.json({
             results,
@@ -249,9 +174,65 @@ app.get('/trailers', (req, res) => {
     });
 });
 
+// POST
+app.post('/trailers', (req, res) => {
+    const { title, video_url, character_name, release_date } = req.body;
+
+    db.query(
+        'INSERT INTO trailers (title, video_url, character_name, release_date) VALUES (?, ?, ?, ?)',
+        [title, video_url, character_name, release_date],
+        (err, result) => {
+            if (err) return res.status(500).json({ error: err });
+
+            io.emit('new-trailer', {
+                message: 'Trailer baru ditambahkan!',
+                title
+            });
+
+            res.json({ success: true, id: result.insertId });
+        }
+    );
+});
+
+// PUT
+app.put('/trailers/:id', (req, res) => {
+    const { title, video_url, character_name, release_date } = req.body;
+
+    db.query(
+        'UPDATE trailers SET title=?, video_url=?, character_name=?, release_date=? WHERE id=?',
+        [title, video_url, character_name, release_date, req.params.id],
+        (err) => {
+            if (err) return res.status(500).json({ error: err });
+
+            io.emit('update-trailer', {
+                message: 'Trailer diupdate!'
+            });
+
+            res.json({ success: true });
+        }
+    );
+});
+
+// DELETE
+app.delete('/trailers/:id', (req, res) => {
+    db.query(
+        'DELETE FROM trailers WHERE id=?',
+        [req.params.id],
+        (err) => {
+            if (err) return res.status(500).json({ error: err });
+
+            io.emit('delete-trailer', {
+                message: 'Trailer dihapus!'
+            });
+
+            res.json({ success: true });
+        }
+    );
+});
+
 /* =========================
-   SERVER LISTEN
+   START SERVER
 ========================= */
-app.listen(PORT, () => {
+server.listen(PORT, () => {
     console.log(`Server jalan di http://localhost:${PORT}`);
 });

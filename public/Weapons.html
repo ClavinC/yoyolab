@@ -328,29 +328,52 @@
         }
 
         function loadWeapons() {
-            fetch('/weapons')
-                .then(async function(res) {
-                    const data = await res.json();
-
-                    if (!res.ok) {
-                        throw new Error(data.error || 'Gagal mengambil data weapon');
-                    }
-
-                    return data;
+    // 1. Ambil daftar semua nama/id weapon dari API utama
+    fetch('https://genshin.jmp.blue/weapons')
+        .then(async function(res) {
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error('Gagal mengambil daftar weapon');
+            }
+            return data;
+        })
+        .then(async function(list) {
+            // 2. Ambil detail untuk 50 weapon pertama secara paralel
+            const details = await Promise.all(
+                list.slice(0, 50).map(async function(id) {
+                    const r = await fetch(`https://genshin.jmp.blue/weapons/${id}`);
+                    const weaponData = await r.json();
+                    
+                    // Simpan id/slug asli untuk keperluan generate URL gambar nanti
+                    weaponData.slug = id; 
+                    return weaponData;
                 })
-                .then(function(data) {
-                    allWeapons = data.results;
+            );
 
-                    renderWeapons(allWeapons);
-                    setActiveButton('all');
+            // 3. Map data ke variabel lokal allWeapons
+            allWeapons = details.map(function(w) {
+                return {
+                    name: w.name,
+                    type: w.type,
+                    rarity: w.rarity + "_star", // Sesuaikan dengan class CSS (contoh: 5_star)
+                    
+                    // KUNCI UTAMA: Bikin URL gambar sendiri menggunakan slug/id weapon
+                    image: `https://genshin.jmp.blue/weapons/${w.slug}/icon`,
+                    
+                    // Sesuaikan case-sensitivity properti dari API asli
+                    baseAttack: w.baseAttack,
+                    subStat: w.subStat
+                };
+            });
 
-                    console.log('TOTAL WEAPONS:', data.total_results);
-                })
-                .catch(function(err) {
-                    console.error('Data weapon gagal dimuat:', err);
-                    alert('Gagal mengambil data weapon');
-                });
-        }
+            renderWeapons(allWeapons);
+            setActiveButton('all');
+        })
+        .catch(function(err) {
+            console.error(err);
+            alert('Gagal mengambil data weapon langsung dari API');
+        });
+}
 
         loadBackground();
         loadWeapons();

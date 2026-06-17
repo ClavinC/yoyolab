@@ -293,31 +293,38 @@
             setActiveButton(rarity);
         }
 
-        function loadData() {
-            fetch('/characters')
-                .then(async (res) => {
-                    const data = await res.json();
+        async function loadData() {
+    try {
+        const res = await fetch('https://genshin.jmp.blue/characters/all');
+        const data = await res.json();
 
-                    if (!res.ok) {
-                        throw new Error(data.error || 'Gagal mengambil data');
-                    }
+        const list = Array.isArray(data) ? data : Object.values(data);
 
-                    return data;
-                })
-                .then(data => {
-                    allCharacters = data.results;
+        allCharacters = list.map(c => {
+            const slug = (c.id || c.name)
+                .toString()
+                .toLowerCase()
+                .replace(/ /g, '-');
 
-                    renderCharacters(allCharacters);
-                    setActiveButton('all');
+            return {
+                name: c.name || "-",
+                vision: c.vision || "-",
+                weapon: c.weapon || "-",
+                rarity:
+                    c.rarity?.toString().includes("5") ? "5_star"
+                    : "4_star",
+                image: `https://genshin.jmp.blue/characters/${slug}/icon`
+            };
+        });
 
-                    console.log('TOTAL CHARACTER:', data.total_results);
-                })
-                .catch(err => {
-                    console.error('Data character gagal dimuat:', err);
-                    alert('Gagal mengambil data character');
-                });
-        }
+        renderCharacters(allCharacters);
+        setActiveButton('all');
 
+    } catch (err) {
+        console.error(err);
+        alert("Gagal load characters API");
+    }
+}
         loadBackground();
         loadData();
     </script>
