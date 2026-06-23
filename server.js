@@ -50,80 +50,42 @@ io.on('connection', (socket) => {
 });
 
 /* =========================
+   GATEWAY UNTUK SERVICE LAIN (UNIVERSAL QUEST SOCKET.IO)
+========================= */
+app.post('/trigger-quest-io', (req, res) => {
+    const { action, title } = req.body;
+
+    io.emit('quest-update-event', {
+        action: action, 
+        message: `Data quest telah di-${action}!`,
+        title: title || ''
+    });
+
+    res.json({ success: true, message: `Socket.io event for ${action} emitted` });
+});
+
+/* =========================
+   GATEWAY UNTUK SERVICE DEFINITIONS (PORT 3002)
+========================= */
+app.post('/trigger-definitions-io', (req, res) => {
+    const { action, term } = req.body;
+
+    // Emit sinyal ke frontend definitions.html
+    io.emit('definitions-update-event', {
+        action: action,
+        term: term || ''
+    });
+
+    res.json({ success: true, message: `Socket.io event for definition ${action} emitted` });
+});
+
+/* =========================
    HOME
 ========================= */
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-/* =========================
-   CHARACTERS (API ONLY)
-========================= */
-app.get('/characters', async (req, res) => {
-    try {
-        const apiRes = await fetch('https://genshin.jmp.blue/characters/all');
-        const rawData = await apiRes.json();
-        const apiCharacters = Array.isArray(rawData) ? rawData : Object.values(rawData);
-
-        const results = apiCharacters.map((char) => {
-            const slug = (char.id || char.name)
-                .toString()
-                .toLowerCase()
-                .replace(/ /g, '-');
-
-            return {
-                id: slug,
-                name: char.name,
-                rarity: `${char.rarity}_star`,
-                weapon: char.weapon,
-                vision: char.vision,
-                image: `https://genshin.jmp.blue/characters/${slug}/icon`
-            };
-        });
-
-        res.json({
-            results,
-            total_results: results.length
-        });
-
-    } catch (err) {
-        res.status(500).json({ error: 'Gagal ambil characters' });
-    }
-});
-
-/* =========================
-   WEAPONS (API ONLY)
-========================= */
-app.get('/weapons', async (req, res) => {
-    try {
-        const apiRes = await fetch('https://genshin.jmp.blue/weapons/all');
-        const rawData = await apiRes.json();
-        const apiWeapons = Array.isArray(rawData) ? rawData : Object.values(rawData);
-
-        const results = apiWeapons.map((weapon) => {
-            const slug = (weapon.id || weapon.name)
-                .toString()
-                .toLowerCase()
-                .replace(/ /g, '-');
-
-            return {
-                id: slug,
-                name: weapon.name,
-                rarity: `${weapon.rarity}_star`,
-                type: weapon.type,
-                image: `https://genshin.jmp.blue/weapons/${slug}/icon`
-            };
-        });
-
-        res.json({
-            results,
-            total_results: results.length
-        });
-
-    } catch (err) {
-        res.status(500).json({ error: 'Gagal ambil weapons' });
-    }
-});
 
 /* =========================
    BACKGROUND (DB)
@@ -158,6 +120,15 @@ app.get('/banners-background', (req, res) => {
     );
 });
 
+app.get('/weapons-background', (req, res) => {
+    db.query(
+        'SELECT * FROM weapon_page_background WHERE is_active = 1 LIMIT 1',
+        (err, results) => {
+            if (err) return res.status(500).json({ error: err });
+            res.json(results[0] || { image: '' });
+        }
+    );
+});
 /* =========================
    TRAILERS CRUD + SOCKET
 ========================= */

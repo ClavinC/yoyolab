@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Genshin Quests</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        @font-face {
+            font-family: 'GenshinFont';
+            src: url('./assets/fonts/zh-cn.ttf') format('truetype');
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            min-height: 100vh;
+            font-family: 'GenshinFont', Arial, sans-serif;
+            color: white;
+            background: linear-gradient(to bottom, #1e293b, #0f172a);
+        }
+
+        .overlay {
+            min-height: 100vh;
+            background: rgba(0, 20, 50, 0.4);
+            padding: 50px 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .header-area {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+        }
+
+        .back-btn {
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            text-decoration: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            transition: 0.3s;
+        }
+
+        .back-btn:hover { background: rgba(255, 255, 255, 0.4); }
+
+        /* =========================
+           FILTER STYLING
+        ========================= */
+        .filter-container {
+            margin-bottom: 25px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px 20px;
+            border-radius: 10px;
+        }
+
+        .filter-container label {
+            font-size: 16px;
+            color: #eaf7ff;
+        }
+
+        .filter-select {
+            padding: 8px 16px;
+            border-radius: 6px;
+            border: none;
+            background: white;
+            color: #1e293b;
+            font-family: 'GenshinFont', Arial, sans-serif;
+            font-size: 15px;
+            cursor: pointer;
+            outline: none;
+        }
+
+        /* Quest Card Styling */
+        .quest-list {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .quest-card {
+            background: rgba(255, 255, 255, 0.85);
+            color: #1e293b;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+        .quest-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #cbd5e1;
+            padding-bottom: 8px;
+            margin-bottom: 10px;
+        }
+
+        .quest-title { font-size: 20px; color: #0f172a; }
+        
+        .quest-badge {
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+            color: white;
+        }
+
+        .badge-archon { background-color: #b91c1c; }
+        .badge-story { background-color: #1d4ed8; }
+        .badge-world { background-color: #047857; }
+        .badge-default { background-color: #64748b; }
+
+        .quest-region { font-style: italic; color: #475569; margin-bottom: 8px; }
+        .quest-desc { font-size: 15px; margin-bottom: 12px; line-height: 1.4; }
+        .quest-rewards { font-size: 14px; color: #b45309; font-weight: bold; }
+    </style>
+</head>
+<script src="http://localhost:3000/socket.io/socket.io.js"></script>
+<body>
+
+    <div class="overlay">
+        <div class="container">
+            
+            <div class="header-area">
+                <a href="/" class="back-btn"><i class="fa-solid fa-arrow-left"></i> Kembali</a>
+                <h1>Genshin Quest List</h1>
+                <div></div>
+            </div>
+
+            <div class="filter-container">
+                <label for="region-filter"><i class="fa-solid fa-filter"></i> Filter Region:</label>
+                <select id="region-filter" class="filter-select">
+                    <option value="all">Semua Region</option>
+                    <option value="Mondstadt">Mondstadt</option>
+                    <option value="Liyue">Liyue</option>
+                    <option value="Inazuma">Inazuma</option>
+                    <option value="Sumeru">Sumeru</option>
+                    <option value="Fontaine">Fontaine</option>
+                    <option value="Natlan">Natlan</option>
+                    <option value="Snezhnaya">Snezhnaya</option>
+                    <option value="Khaenri'ah">Khaenri'ah</option>
+                </select>
+            </div>
+
+            <div class="quest-list" id="quest-container">
+                <p style="text-align: center;">Memuat daftar quest...</p>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const QUEST_SERVICE_URL = 'http://localhost:3001/quests';
+        let allQuestsData = []; 
+
+        function fetchQuests() {
+            fetch(QUEST_SERVICE_URL)
+                .then(response => response.json())
+                .then(data => {
+                    allQuestsData = data.results; 
+                    renderQuests(allQuestsData);  
+                })
+                .catch(error => {
+                    console.error('Gagal mengambil data quest:', error);
+                    document.getElementById('quest-container').innerHTML = 
+                        '<p style="text-align:center; color:#fda4af;">Gagal memuat data dari Quest Service. Pastikan service di port 3001 menyala.</p>';
+                });
+        }
+
+        // Fungsi khusus untuk merender/menggambar elemen HTML Card ke layar
+        function renderQuests(quests) {
+    const container = document.getElementById('quest-container');
+    container.innerHTML = ''; 
+
+    if (quests.length === 0) {
+        container.innerHTML = '<p style="text-align:center;">Tidak ada quest ditemukan untuk region ini.</p>';
+        return;
+    }
+
+    quests.forEach(quest => {
+        let badgeClass = 'badge-default';
+        
+        // Diperbaiki: Menggunakan .toLowerCase() agar tidak sensitif huruf besar/kecil
+        const typeLower = quest.type ? quest.type.toLowerCase() : '';
+        if (typeLower.includes('archon')) badgeClass = 'badge-archon';
+        else if (typeLower.includes('story')) badgeClass = 'badge-story';
+        else if (typeLower.includes('world')) badgeClass = 'badge-world';
+
+        const cardHtml = `
+            <div class="quest-card">
+                <div class="quest-header">
+                    <div class="quest-title"><strong>${quest.title}</strong></div>
+                    <span class="quest-badge ${badgeClass}">${quest.type}</span>
+                </div>
+                
+                <div class="quest-detail-item">
+                    <i class="fa-solid fa-key" style="color: #eab308;"></i> 
+                    <strong>Unlock Requirements:</strong> ${quest.unlock_requirements || 'Tidak ada syarat khusus'}
+                </div>
+                
+                <div class="quest-detail-item">
+                    <i class="fa-solid fa-map-location-dot" style="color: #3b82f6;"></i> 
+                    <strong>Location:</strong> ${quest.location || '-'} (${quest.region || '-'})
+                </div>
+
+                <p class="quest-desc" style="margin-top: 10px; padding: 8px; background: rgba(0,0,0,0.03); border-radius: 6px; color: #1e293b;">
+                    ${quest.description || 'Tidak ada deskripsi.'}
+                </p>
+                
+                <div class="quest-rewards" style="margin-top: 10px;">
+                    <i class="fa-solid fa-gift" style="color: #ef4444;"></i> 
+                    <strong>Rewards:</strong> ${quest.rewards || '-'}
+                </div>
+            </div>
+        `;
+        container.innerHTML += cardHtml;
+    });
+}
+
+// Event Listener Dropdown Filter 
+document.getElementById('region-filter').addEventListener('change', function(e) {
+    const selectedRegion = e.target.value;
+
+    if (selectedRegion === 'all') {
+        renderQuests(allQuestsData);
+    } else {
+        // Melakukan filter dengan memangkas spasi ghaib (.trim()) dan menyamakan huruf kecil
+        const filtered = allQuestsData.filter(quest => {
+            return quest.region && quest.region.trim().toLowerCase() === selectedRegion.toLowerCase();
+        });
+        renderQuests(filtered);
+    }
+});
+
+        // Event Listener saat Dropdown Filter diganti oleh user
+        document.getElementById('region-filter').addEventListener('change', function(e) {
+            const selectedRegion = e.target.value;
+
+            if (selectedRegion === 'all') {
+                // Jika pilih 'Semua Region', tampilkan seluruh data asli
+                renderQuests(allQuestsData);
+            } else {
+                // Saring data berdasarkan region yang cocok (mengabaikan perbedaan huruf besar/kecil)
+                const filtered = allQuestsData.filter(quest => {
+                    return quest.region && quest.region.toLowerCase() === selectedRegion.toLowerCase();
+                });
+                renderQuests(filtered);
+            }
+        });
+
+const socket = io('http://localhost:3000');
+
+// Dengarkan event perubahan data CRUD Quest
+socket.on('quest-update-event', function(data) {
+    // Berikan teks notifikasi yang adaptif tergantung aksinya
+    if (data.action === 'create') {
+        alert(`🔔 Quest Baru Ditambahkan: "${data.title}"`);
+    } else if (data.action === 'update') {
+        alert(`🔄 Quest "${data.title}" Telah Diperbarui!`);
+    } else if (data.action === 'delete') {
+        alert(`🗑️ Sebuah Quest Telah Dihapus dari Database!`);
+    }
+
+    
+    fetchQuests();
+});
+        
+        window.onload = fetchQuests;
+    </script>
+</body>
+</html>

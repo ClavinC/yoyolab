@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Genshin Wiki Definitions</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script src="http://localhost:3000/socket.io/socket.io.js"></script>
+    <style>
+        @font-face { font-family: 'GenshinFont'; src: url('./assets/fonts/zh-cn.ttf') format('truetype'); }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body { 
+            min-height: 100vh; 
+            font-family: 'GenshinFont', Arial, sans-serif; 
+            color: #eaecf0; 
+            background: #181c24; 
+        }
+        
+        .container { max-width: 1000px; margin: 0 auto; padding: 40px 20px; }
+        
+        .header-area { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; }
+        .back-btn { background: rgba(255,255,255,0.1); color: white; text-decoration: none; padding: 10px 20px; border-radius: 8px; transition: 0.3s; }
+        .back-btn:hover { background: rgba(255,255,255,0.2); }
+        
+        .search-input { width: 100%; padding: 14px 20px; border-radius: 10px; border: 1px solid #2d3748; background: #222936; color: white; font-size: 16px; margin-bottom: 30px; outline: none; }
+
+        /* WIKI CARD LAYOUT LIKE IMAGE REFERENCE */
+        .wiki-card { 
+            background: #1f2633; 
+            border-radius: 16px; 
+            padding: 30px; 
+            margin-bottom: 30px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            border: 1px solid #2d3748;
+        }
+
+        .wiki-hero { display: flex; gap: 25px; align-items: center; margin-bottom: 25px; }
+        .wiki-icon { width: 100px; height: 100px; background: #2d3748; border-radius: 12px; object-fit: cover; border: 2px solid #4a5568; }
+        
+        .wiki-title-block h1 { font-size: 32px; color: #ffffff; margin-bottom: 5px; }
+        .badge-cat { background: #b45309; padding: 4px 12px; border-radius: 6px; font-size: 12px; font-weight: bold; }
+
+        .wiki-desc { font-size: 16px; line-height: 1.6; color: #cbd5e1; margin-bottom: 25px; }
+
+        /* Attributes Section */
+        .attr-box { 
+            background: #171e2b; 
+            border-radius: 8px; 
+            padding: 20px; 
+            margin-bottom: 25px; 
+            border: 1px solid #2b3547;
+        }
+        .attr-title { font-size: 18px; margin-bottom: 12px; color: #94a3b8; border-bottom: 1px solid #2b3547; padding-bottom: 5px; }
+        .attr-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; font-size: 15px; }
+        .attr-item span { color: #64748b; }
+
+        /* Gallery Section */
+        .gallery-box { width: 100%; border-radius: 12px; overflow: hidden; border: 1px solid #2b3547; }
+        .gallery-title { background: #263144; padding: 10px 20px; font-size: 16px; color: #94a3b8; }
+        .gallery-img { width: 100%; height: auto; max-height: 400px; object-fit: cover; display: block; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="header-area">
+            <a href="/" class="back-btn"><i class="fa-solid fa-arrow-left"></i> Kembali</a>
+            <h2>Database Definitions</h2>
+            <div></div>
+        </div>
+
+        <input type="text" id="search-bar" class="search-input" placeholder="Cari istilah atau lokasi Genshin...">
+
+        <div id="definitions-feed">
+            </div>
+    </div>
+
+    <script>
+       const API_URL = 'http://localhost:3002/definitions';
+
+// Fungsi untuk mengambil data dari Service 3 (Port 3002)
+function fetchDefs(search = '') {
+    let url = search ? `${API_URL}?search=${encodeURIComponent(search)}` : API_URL;
+    
+    fetch(url)
+        .then(res => res.json())
+        .then(data => {
+            const feed = document.getElementById('definitions-feed');
+            feed.innerHTML = '';
+
+            if(data.results.length === 0) {
+                feed.innerHTML = '<p style="text-align:center; color:#64748b;">Data tidak ditemukan.</p>';
+                return;
+            }
+
+            data.results.forEach(item => {
+                let attrs = { "Type": "-", "Version": "-" };
+                if (item.attributes) {
+                    try { attrs = typeof item.attributes === 'string' ? JSON.parse(item.attributes) : item.attributes; } catch(e) {}
+                }
+
+                const iconSrc = item.icon_image || 'https://placehold.co/100x100/222936/ffffff?text=Icon';
+                const bannerSrc = item.banner_image || 'https://placehold.co/800x400/222936/ffffff?text=No+Gallery+Image';
+
+                feed.innerHTML += `
+                    <div class="wiki-card" id="def-${item.id}">
+                        <div class="wiki-hero">
+                            <img src="${iconSrc}" class="wiki-icon" alt="icon">
+                            <div class="wiki-title-block">
+                                <h1>${item.term}</h1>
+                                <span class="badge-cat">${item.category}</span>
+                            </div>
+                        </div>
+
+                        <p class="wiki-desc">${item.definition}</p>
+
+                        <div class="attr-box">
+                            <div class="attr-title">Attributes</div>
+                            <div class="attr-grid">
+                                <div class="attr-item"><span>Type:</span> <strong>${attrs.Type || '-'}</strong></div>
+                                <div class="attr-item"><span>Version Released:</span> <strong>${attrs.Version || '-'}</strong></div>
+                            </div>
+                        </div>
+
+                        <div class="gallery-box">
+                            <div class="gallery-title">Gallery</div>
+                            <img src="${bannerSrc}" class="gallery-img" alt="banner">
+                        </div>
+                    </div>
+                `;
+            });
+        })
+        .catch(err => {
+            document.getElementById('definitions-feed').innerHTML = 
+                '<p style="text-align:center; color:#fda4af;">Gagal memuat data dari Definitions Service (Port 3002).</p>';
+        });
+}
+
+// Live Search Filter Listener
+document.getElementById('search-bar').addEventListener('input', (e) => fetchDefs(e.target.value));
+
+
+// =======================================================
+// LENGKAPI LOGIKA WEB SOCKET CRUD DI SINI
+// =======================================================
+const socket = io('http://localhost:3000');
+
+socket.on('definitions-update-event', function(data) {
+    // Jalankan alert notifikasi adaptif sesuai dengan aksi di backend
+    if (data.action === 'create') {
+        alert(`📖 Istilah Baru Ditambahkan: "${data.term}"`);
+    } else if (data.action === 'update') {
+        alert(`🔄 Istilah "${data.term}" Telah Diperbarui!`);
+    } else if (data.action === 'delete') {
+        alert(`🗑️ Sebuah Istilah Telah Dihapus dari Kamus!`);
+    }
+
+    // Ambil input pencarian saat ini (biar filternya tidak hilang pas ke-refresh otomatis)
+    const currentSearch = document.getElementById('search-bar').value;
+    
+    // Tarik data terbaru secara real-time
+    fetchDefs(currentSearch);
+});
+
+// Jalankan fetch pertama kali saat halaman dibuka
+window.onload = () => fetchDefs();
+    </script>
+</body>
+</html>
